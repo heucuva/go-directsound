@@ -49,7 +49,9 @@ func createDevice(deviceID *syscall.GUID) (*DirectSound, error) {
 	objPtr := uintptr(unsafe.Pointer(&obj))
 	retVal, _, _ := directSoundCreate8Proc.Call(deviceIDPtr, objPtr, 0)
 	if retVal != 0 {
-		return nil, fmt.Errorf("%w: DirectSoundCreate8 returned %0.8x", errDirectSound, retVal)
+		return nil, fmt.Errorf("%w: DirectSoundCreate8 returned %0.8x",
+			errDirectSound,
+			retVal)
 	}
 
 	hwnd := win32.GetDesktopWindow()
@@ -58,6 +60,7 @@ func createDevice(deviceID *syscall.GUID) (*DirectSound, error) {
 		obj.release()
 		return nil, err
 	}
+
 	return obj, nil
 }
 
@@ -68,30 +71,40 @@ func NewDSound(preferredDeviceName string) (*DirectSound, error) {
 		// TODO: determine GUID for provided preferred device name here
 		// preferredDeviceName = &syscall.GUID{ ... }
 	}
+
 	return createDevice(deviceID)
 }
 
 func (ds *DirectSound) addRef() error {
 	retVal, _, _ := syscall.Syscall(ds.vtbl.AddRef, 1, uintptr(unsafe.Pointer(ds)), 0, 0)
 	if retVal != 0 {
-		return fmt.Errorf("%w: AddRef returned %0.8x", errDirectSound, retVal)
+		return fmt.Errorf("%w: AddRef returned %0.8x",
+			errDirectSound,
+			retVal)
 	}
+
 	return nil
 }
 
 func (ds *DirectSound) release() error {
 	retVal, _, _ := syscall.Syscall(ds.vtbl.Release, 1, uintptr(unsafe.Pointer(ds)), 0, 0)
 	if retVal != 0 {
-		return fmt.Errorf("%w: Release returned %0.8x", errDirectSound, retVal)
+		return fmt.Errorf("%w: Release returned %0.8x",
+			errDirectSound,
+			retVal)
 	}
+
 	return nil
 }
 
 func (ds *DirectSound) setCooperativeLevel(hwnd windows.HWND, level uint32) error {
 	retVal, _, _ := syscall.Syscall(ds.vtbl.SetCooperativeLevel, 3, uintptr(unsafe.Pointer(ds)), uintptr(hwnd), uintptr(level))
 	if retVal != 0 {
-		return fmt.Errorf("%w: SetCooperativeLevel returned %0.8x", errDirectSound, retVal)
+		return fmt.Errorf("%w: SetCooperativeLevel returned %0.8x",
+			errDirectSound,
+			retVal)
 	}
+
 	return nil
 }
 
@@ -105,33 +118,42 @@ type dsBufferDesc struct {
 
 // CreateSoundBufferPrimary creates a primary sound buffer
 func (ds *DirectSound) CreateSoundBufferPrimary(channels int, samplesPerSec int, bitsPerSample int) (*Buffer, *winmm.WAVEFORMATEX, error) {
+	wfx := &winmm.WAVEFORMATEX{
+		WFormatTag: winmm.WAVE_FORMAT_PCM, NChannels: uint16(channels),
+		NSamplesPerSec: uint32(samplesPerSec), WBitsPerSample: uint16(bitsPerSample),
+		NBlockAlign: uint16(channels * bitsPerSample / 8),
+	}
+
+	wfx.NAvgBytesPerSec = wfx.NSamplesPerSec * uint32(wfx.NBlockAlign)
+	buffer, err := ds.CreateSoundBufferPrimaryFormat(wfx)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	return buffer, wfx, nil
+}
+
+func (ds *DirectSound) CreateSoundBufferPrimaryFormat(wfx *winmm.WAVEFORMATEX) (*Buffer, error) {
 	bd := dsBufferDesc{
 		Flags: DSBCAPS_PRIMARYBUFFER,
 	}
+
 	bd.Size = uint32(unsafe.Sizeof(bd))
 
 	var buffer *Buffer
 	retVal, _, _ := syscall.Syscall6(ds.vtbl.CreateSoundBuffer, 4, uintptr(unsafe.Pointer(ds)), uintptr(unsafe.Pointer(&bd)), uintptr(unsafe.Pointer(&buffer)), 0, 0, 0)
 	if retVal != 0 {
-		return nil, nil, fmt.Errorf("%w: CreateSoundBuffer(primary) returned %0.8x", errDirectSound, retVal)
+		return nil, fmt.Errorf("%w: CreateSoundBuffer(primary) returned %0.8x",
+			errDirectSound,
+			retVal)
 	}
-
-	wfx := winmm.WAVEFORMATEX{
-		WFormatTag:     winmm.WAVE_FORMAT_PCM,
-		NChannels:      uint16(channels),
-		NSamplesPerSec: uint32(samplesPerSec),
-		WBitsPerSample: uint16(bitsPerSample),
-	}
-	wfx.CbSize = uint16(unsafe.Sizeof(wfx))
-	wfx.NBlockAlign = uint16(channels * bitsPerSample / 8)
-	wfx.NAvgBytesPerSec = wfx.NSamplesPerSec * uint32(wfx.NBlockAlign)
 
 	if err := buffer.setFormat(wfx); err != nil {
 		buffer.Release()
-		return nil, nil, err
+		return nil, err
 	}
 
-	return buffer, &wfx, nil
+	return buffer, nil
 }
 
 // CreateSoundBufferSecondary creates a secondary sound buffer
@@ -141,12 +163,19 @@ func (ds *DirectSound) CreateSoundBufferSecondary(wfx *winmm.WAVEFORMATEX, buffe
 		BufferBytes: uint32(bufferSize),
 		WfxFormat:   wfx,
 	}
+
+	if wfx.NChannels > 2 {
+		bd.Flags &^= DSBCAPS_CTRLPAN
+	}
+
 	bd.Size = uint32(unsafe.Sizeof(bd))
 
 	var buffer *Buffer
 	retVal, _, _ := syscall.Syscall6(ds.vtbl.CreateSoundBuffer, 4, uintptr(unsafe.Pointer(ds)), uintptr(unsafe.Pointer(&bd)), uintptr(unsafe.Pointer(&buffer)), 0, 0, 0)
 	if retVal != 0 {
-		return nil, fmt.Errorf("%w: CreateSoundBuffer(secondary) returned %0.8x", errDirectSound, retVal)
+		return nil, fmt.Errorf("%w: CreateSoundBuffer(secondary) returned %0.8x",
+			errDirectSound,
+			retVal)
 	}
 
 	return buffer, nil

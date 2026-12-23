@@ -13,7 +13,8 @@ import (
 )
 
 var (
-	errDirectSoundBuffer = fmt.Errorf("%w: DirectSoundBuffer", ErrDirectSound)
+	errDirectSoundBuffer = fmt.Errorf("%w: DirectSoundBuffer",
+		ErrDirectSound)
 )
 
 type directSoundBufferVtbl struct {
@@ -49,8 +50,11 @@ type Buffer struct {
 func (b *Buffer) AddRef() error {
 	retVal, _, _ := syscall.Syscall(b.vtbl.AddRef, 1, uintptr(unsafe.Pointer(b)), 0, 0)
 	if retVal != 0 {
-		return fmt.Errorf("%w: AddRef returned %0.8x", errDirectSoundBuffer, retVal)
+		return fmt.Errorf("%w: AddRef returned %0.8x",
+			errDirectSoundBuffer,
+			retVal)
 	}
+
 	return nil
 }
 
@@ -58,28 +62,40 @@ func (b *Buffer) AddRef() error {
 func (b *Buffer) Release() error {
 	retVal, _, _ := syscall.Syscall(b.vtbl.Release, 1, uintptr(unsafe.Pointer(b)), 0, 0)
 	if retVal != 0 {
-		return fmt.Errorf("%w: Release returned %0.8x", errDirectSoundBuffer, retVal)
+		return fmt.Errorf("%w: Release returned %0.8x",
+			errDirectSoundBuffer,
+			retVal)
 	}
+
 	return nil
 }
 
 // GetNotify returns the notification interface
 func (b *Buffer) GetNotify() (*Notify, error) {
-	guidIDirectSoundNotify := syscall.GUID{0xb0210783, 0x89cd, 0x11d0, [...]byte{0xaf, 0x8, 0x0, 0xa0, 0xc9, 0x25, 0xcd, 0x16}}
+	guidIDirectSoundNotify := syscall.GUID{
+		Data1: 0xb0210783, Data2: 0x89cd, Data3: 0x11d0,
+		Data4: [8]byte{0xaf, 0x8, 0x0, 0xa0, 0xc9, 0x25, 0xcd, 0x16},
+	}
+
 	var notify *Notify
 	retVal, _, _ := syscall.Syscall(b.vtbl.QueryInterface, 3, uintptr(unsafe.Pointer(b)), uintptr(unsafe.Pointer(&guidIDirectSoundNotify)), uintptr(unsafe.Pointer(&notify)))
 	if retVal != 0 {
-		return nil, fmt.Errorf("%w: QueryInterface returned %0.8x", errDirectSoundBuffer, retVal)
+		return nil, fmt.Errorf("%w: QueryInterface returned %0.8x",
+			errDirectSoundBuffer,
+			retVal)
 	}
 
 	return notify, nil
 }
 
-func (b *Buffer) setFormat(wfx winmm.WAVEFORMATEX) error {
-	retVal, _, _ := syscall.Syscall(b.vtbl.SetFormat, 2, uintptr(unsafe.Pointer(b)), uintptr(unsafe.Pointer(&wfx)), 0)
+func (b *Buffer) setFormat(wfx *winmm.WAVEFORMATEX) error {
+	retVal, _, _ := syscall.Syscall(b.vtbl.SetFormat, 2, uintptr(unsafe.Pointer(b)), uintptr(unsafe.Pointer(wfx)), 0)
 	if retVal != 0 {
-		return fmt.Errorf("%w: SetFormat returned %0.8x", errDirectSoundBuffer, retVal)
+		return fmt.Errorf("%w: SetFormat returned %0.8x",
+			errDirectSoundBuffer,
+			retVal)
 	}
+
 	return nil
 }
 
@@ -91,8 +107,11 @@ func (b *Buffer) Play(looping bool) error {
 	}
 	retVal, _, _ := syscall.Syscall6(b.vtbl.Play, 4, uintptr(unsafe.Pointer(b)), 0, 0, uintptr(flags), 0, 0)
 	if retVal != 0 {
-		return fmt.Errorf("%w: Play returned %0.8x", errDirectSoundBuffer, retVal)
+		return fmt.Errorf("%w: Play returned %0.8x",
+			errDirectSoundBuffer,
+			retVal)
 	}
+
 	return nil
 }
 
@@ -102,8 +121,11 @@ func (b *Buffer) GetCurrentPosition() (uint32, uint32, error) {
 	var currentWriteCursor uint32
 	retVal, _, _ := syscall.Syscall(b.vtbl.GetCurrentPosition, 3, uintptr(unsafe.Pointer(b)), uintptr(unsafe.Pointer(&currentPlayCursor)), uintptr(unsafe.Pointer(&currentWriteCursor)))
 	if retVal != 0 {
-		return 0, 0, fmt.Errorf("%w: GetCurrentPosition returned %0.8x", errDirectSoundBuffer, retVal)
+		return 0, 0, fmt.Errorf("%w: GetCurrentPosition returned %0.8x",
+			errDirectSoundBuffer,
+			retVal)
 	}
+
 	return currentPlayCursor, currentWriteCursor, nil
 }
 
@@ -112,8 +134,11 @@ func (b *Buffer) GetStatus() (DSBSTATUS, error) {
 	var status DSBSTATUS
 	retVal, _, _ := syscall.Syscall(b.vtbl.GetStatus, 2, uintptr(unsafe.Pointer(b)), uintptr(unsafe.Pointer(&status)), 0)
 	if retVal != 0 {
-		return 0, fmt.Errorf("%w: GetStatus returned %0.8x", errDirectSoundBuffer, retVal)
+		return 0, fmt.Errorf("%w: GetStatus returned %0.8x",
+			errDirectSoundBuffer,
+			retVal)
 	}
+
 	return status, nil
 }
 
@@ -125,16 +150,21 @@ func (b *Buffer) Lock(offset int, numBytes int) ([][]byte, error) {
 		(*reflect.SliceHeader)(unsafe.Pointer(&segments[0])),
 		(*reflect.SliceHeader)(unsafe.Pointer(&segments[1])),
 	}
+
 	retVal, _, _ := syscall.Syscall9(b.vtbl.Lock, 8, uintptr(unsafe.Pointer(b)), uintptr(offset), uintptr(numBytes),
 		uintptr(unsafe.Pointer(&segs[0].Data)), uintptr(unsafe.Pointer(&segs[0].Len)),
 		uintptr(unsafe.Pointer(&segs[1].Data)), uintptr(unsafe.Pointer(&segs[1].Len)),
 		uintptr(flags), 0)
 	if retVal != 0 {
-		return nil, fmt.Errorf("%w: Lock returned %0.8x", errDirectSoundBuffer, retVal)
+		return nil, fmt.Errorf("%w: Lock returned %0.8x",
+			errDirectSoundBuffer,
+			retVal)
 	}
+
 	for i, _ := range segs {
 		segs[i].Cap = segs[i].Len
 	}
+
 	return segments, nil
 }
 
@@ -143,12 +173,16 @@ func (b *Buffer) Unlock(segments [][]byte) error {
 		(*reflect.SliceHeader)(unsafe.Pointer(&segments[0])),
 		(*reflect.SliceHeader)(unsafe.Pointer(&segments[1])),
 	}
+
 	retVal, _, _ := syscall.Syscall6(b.vtbl.Unlock, 5, uintptr(unsafe.Pointer(b)),
 		segs[0].Data, uintptr(segs[0].Len),
 		segs[1].Data, uintptr(segs[1].Len),
 		0)
 	if retVal != 0 {
-		return fmt.Errorf("%w: Unlock returned %0.8x", errDirectSoundBuffer, retVal)
+		return fmt.Errorf("%w: Unlock returned %0.8x",
+			errDirectSoundBuffer,
+			retVal)
 	}
+
 	return nil
 }
